@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">AnaliticaMovilApp</string>
+    <string name="titulo_panel">Monitor de Ciencia de Datos</string>
+    <string name="nombre_alumno">Tu Nombre Completo</string>
+    <string name="estado_inicial">Estado del Modelo: En espera</string>
+    <string name="estado_listo">Estado del Modelo: Listo para conectar</string>
+    <string name="mensaje_toast">Preparando entorno para consumir API...</string>
+    <string name="texto_boton">Sincronizar Datos</string>
+</resources>
