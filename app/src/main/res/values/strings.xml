@@ -1,4 +1,5 @@
 <resources>
+    <string name="sin_datos">Sin datos descargados</string>
     <string name="app_name">AnaliticaMovilApp</string>
     <string name="titulo_panel">Monitor de Ciencia de Datos</string>
     <string name="nombre_alumno">Tu Nombre Completo</string>
