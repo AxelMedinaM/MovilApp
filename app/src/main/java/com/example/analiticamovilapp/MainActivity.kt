@@ -11,8 +11,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.practica.analiticamovil.database.AppDatabase
+import com.practica.analiticamovil.database.MedicionDao
+import com.practica.analiticamovil.database.MedicionEntity
 import com.practica.analiticamovil.network.RetrofitClient
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -33,10 +39,21 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        // Instancia de la base de datos local (Room)
+        val medicionDao = AppDatabase.getDatabase(this).medicionDao()
+
+        // Referencias visuales existentes
         val tvEstadoModelo = findViewById<TextView>(R.id.tvEstadoModelo)
         val btnSincronizar = findViewById<Button>(R.id.btnSincronizar)
         val progressBar = findViewById<ProgressBar>(R.id.progressBar)
         val tvResultadosApi = findViewById<TextView>(R.id.tvResultadosApi)
+
+        // Nuevas referencias de Room
+        val btnLimpiarHistorial = findViewById<Button>(R.id.btnLimpiarHistorial)
+        val tvHistorialLocal = findViewById<TextView>(R.id.tvHistorialLocal)
+
+        // Cargar historial previo al abrir la app
+        actualizarVistaHistorial(medicionDao, tvHistorialLocal)
 
         btnSincronizar.setOnClickListener {
             progressBar.visibility = View.VISIBLE
@@ -45,25 +62,81 @@ class MainActivity : AppCompatActivity() {
 
             lifecycleScope.launch {
                 try {
+                    // 1. Consumo de datos externos (API REST)
                     val respuesta = RetrofitClient.apiService.obtenerTelemetriaClima()
                     if (respuesta.isSuccessful && respuesta.body() != null) {
                         val datos = respuesta.body()!!.climaActual
-                        tvEstadoModelo.text = "Estado: Datos sincronizados (HTTP 200)"
+                        val fechaActual = SimpleDateFormat(
+                            "dd/MM/yyyy HH:mm:ss",
+                            Locale.getDefault()
+                        ).format(Date())
+
+                        // 2. Persistencia en base de datos local (Room / SQLite)
+                        val nuevaMedicion = MedicionEntity(
+                            temperatura = datos.temperatura,
+                            velocidadViento = datos.velocidadViento,
+                            horaMedicion = datos.horaMedicion,
+                            fechaGuardadoLocal = fechaActual
+                        )
+                        medicionDao.insertarMedicion(nuevaMedicion)
+
+                        tvEstadoModelo.text = "Estado: Sincronizado y guardado en SQLite"
                         tvResultadosApi.text = """
                             Temperatura actual: ${datos.temperatura} °C
                             Velocidad del viento: ${datos.velocidadViento} km/h
-                            Última medición: ${datos.horaMedicion}
+                            Última medición API: ${datos.horaMedicion}
                         """.trimIndent()
+
+                        // Refrescar el historial en pantalla
+                        actualizarVistaHistorial(medicionDao, tvHistorialLocal)
                     } else {
                         tvEstadoModelo.text = "Error del servidor: Código ${respuesta.code()}"
                     }
                 } catch (e: Exception) {
-                    tvEstadoModelo.text = "Error de conexión"
-                    tvResultadosApi.text = "No se pudo conectar con la API: ${e.localizedMessage}"
+                    // 3. Respaldo Offline: Si falla la red, recuperar último registro local
+                    val respaldoLocal = medicionDao.obtenerHistorial()
+                    if (respaldoLocal.isNotEmpty()) {
+                        val ultimo = respaldoLocal.first()
+                        tvEstadoModelo.text = "Modo Offline: Datos cargados desde SQLite"
+                        tvResultadosApi.text = """
+                            [CACHÉ LOCAL - Sin conexión a internet]
+                            Temperatura registrada: ${ultimo.temperatura} °C
+                            Velocidad del viento: ${ultimo.velocidadViento} km/h
+                            Guardado el: ${ultimo.fechaGuardadoLocal}
+                        """.trimIndent()
+                    } else {
+                        tvEstadoModelo.text = "Error de conexión (Sin caché local)"
+                        tvResultadosApi.text = "No hay datos guardados previamente: ${e.localizedMessage}"
+                    }
                 } finally {
                     progressBar.visibility = View.GONE
                     btnSincronizar.isEnabled = true
                 }
+            }
+        }
+
+        btnLimpiarHistorial.setOnClickListener {
+            lifecycleScope.launch {
+                medicionDao.limpiarHistorial()
+                actualizarVistaHistorial(medicionDao, tvHistorialLocal)
+                tvEstadoModelo.text = "Estado: Base de datos local vaciada"
+            }
+        }
+    }
+
+    private fun actualizarVistaHistorial(
+        dao: MedicionDao,
+        tvHistorial: TextView
+    ) {
+        lifecycleScope.launch {
+            val listaLocal = dao.obtenerHistorial()
+            if (listaLocal.isEmpty()) {
+                tvHistorial.text = "Sin registros locales almacenados."
+            } else {
+                val textoFormateado = listaLocal.joinToString("\n-----------\n") { item ->
+                    "ID #${item.id} | Temp: ${item.temperatura} °C | Viento: ${item.velocidadViento} km/h\nGuardado: ${item.fechaGuardadoLocal}"
+                }
+                tvHistorial.text = textoFormateado
             }
         }
     }

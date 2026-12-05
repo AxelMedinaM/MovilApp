@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.legacy.kapt)
 }
-
 android {
     namespace = "com.practica.analiticamovil"
     compileSdk {
@@ -32,6 +32,11 @@ android {
 }
 
 dependencies {
+    val roomVersion = "2.7.1"
+    implementation("androidx.room:room-runtime:$roomVersion")
+    implementation("androidx.room:room-ktx:$roomVersion")
+    kapt("androidx.room:room-compiler:$roomVersion")
+    kapt("org.jetbrains.kotlin:kotlin-metadata-jvm:2.2.0")
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
